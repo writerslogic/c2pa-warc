@@ -33,9 +33,22 @@ impl WarcRecord {
         self.headers.get("content-type").map(|s| s.as_str())
     }
 
-    /// The `WARC-Record-ID` header, if present.
+    /// The `WARC-Record-ID` header, if present, exactly as stored (normally
+    /// with its enclosing angle brackets).
     pub fn record_id(&self) -> Option<&str> {
         self.headers.get("warc-record-id").map(|s| s.as_str())
+    }
+
+    /// The `WARC-Record-ID` without the enclosing angle brackets: the form C2PA
+    /// Technical Specification 2.5 (`warc_hashing`) requires for the `uri`
+    /// field of a collection data hash entry. A value that is not enclosed in
+    /// `<` and `>` is returned unchanged.
+    pub fn record_id_unbracketed(&self) -> Option<&str> {
+        self.record_id().map(|id| {
+            id.strip_prefix('<')
+                .and_then(|s| s.strip_suffix('>'))
+                .unwrap_or(id)
+        })
     }
 
     /// Whether this is the C2PA manifest record: the dedicated WARC type with
@@ -312,6 +325,18 @@ mod tests {
             records[0].headers.get("warc-type").map(String::as_str),
             Some("resource")
         );
+    }
+
+    #[test]
+    fn record_id_unbracketed_strips_one_enclosing_pair() {
+        let raw = build_record("resource", "text/plain", "urn:uuid:aaa", None, b"x");
+        let rec = &parse_records(&raw).unwrap()[0];
+        assert_eq!(rec.record_id(), Some("<urn:uuid:aaa>"));
+        assert_eq!(rec.record_id_unbracketed(), Some("urn:uuid:aaa"));
+        let mut bare = rec.clone();
+        bare.headers
+            .insert("warc-record-id".into(), "urn:uuid:aaa".into());
+        assert_eq!(bare.record_id_unbracketed(), Some("urn:uuid:aaa"));
     }
 
     #[test]

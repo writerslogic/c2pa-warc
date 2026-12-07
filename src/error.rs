@@ -5,7 +5,7 @@ use std::fmt;
 /// None carries a C2PA validation status code — see [`Error::code`].
 #[derive(Debug)]
 pub enum Error {
-    /// No C2PA manifest record was present in the archive.
+    /// No C2PA manifest was located: no manifest record, or more than one.
     NotFound,
     /// A WARC record was structurally malformed.
     InvalidRecord(String),
@@ -17,10 +17,13 @@ impl Error {
     /// The registered C2PA validation status code for this error, or `None`
     /// when the condition carries no status code.
     ///
-    /// Always `None` here. [`Error::NotFound`] means the archive carries no
-    /// provenance, which is not a failure; the other two are archive-parsing
-    /// and I/O problems that occur before any manifest is located. The
-    /// specification defines no WARC-specific codes.
+    /// Always `None` here. [`Error::NotFound`] means no manifest was located
+    /// (none present, or more than one, per C2PA 2.5 `locating_active_manifest_warc`),
+    /// which is not a failure; the other two are archive-parsing and I/O problems
+    /// that occur before any manifest is located. The specification defines no
+    /// WARC-specific codes for these conditions. The WARC-related status
+    /// `assertion.collectionHash.mismatch` belongs to collection data hash
+    /// validation, which this crate does not perform.
     ///
     /// Every crate in this family exposes this method, so a dispatcher handling
     /// several embedding methods can ask the same question of any of them.
@@ -38,7 +41,7 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotFound => write!(f, "no C2PA manifest record found"),
+            Self::NotFound => write!(f, "no C2PA manifest located"),
             Self::InvalidRecord(s) => write!(f, "invalid WARC record: {s}"),
             Self::Io(e) => write!(f, "I/O error: {e}"),
         }
@@ -57,7 +60,7 @@ impl From<std::io::Error> for Error {
 mod tests {
     use super::*;
 
-    /// The specification defines no WARC-specific codes, so none may appear.
+    /// None of these conditions has a status code in the 2.5 specification.
     /// Guards against a later edit inventing one.
     #[test]
     fn no_variant_claims_a_status_code() {
